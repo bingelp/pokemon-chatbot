@@ -1,0 +1,8 @@
+{
+    "super_effective_multiplier": 2.0,
+    "not_very_effective_multiplier": 0.5,
+    "immune_multiplier": 0.0,
+    "neutral_multiplier": 1.0,
+    "dual_type_mode": "multiply",
+    "notes": "Simple Gen-style type effectiveness only (no STAB, abilities, weather, items, or move-specific exceptions)."
+}
