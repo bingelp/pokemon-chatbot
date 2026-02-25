@@ -81,7 +81,7 @@ def load_pokemon_index(json_path: str | Path) -> dict[str, dict]:
     for row in data:
         if not isinstance(row, dict):
             continue
-        name = _normalize_value(row.get("Name")).lower()
+        name = _normalize_value(row.get("name")).lower()
         if not name or name == "n/a":
             continue
         index[name] = row
@@ -170,8 +170,8 @@ def load_and_preprocess_data(json_path: str | Path) -> List[Document]:
                 page_content=doc_text,
                 metadata={
                     "row_index": index,
-                    "name": _normalize_value(record.get("Name")),
-                    "pokedex_number": _normalize_value(record.get("Pokedex Number")),
+                    "name": _normalize_value(record.get("name")),
+                    "pokedex_number": _normalize_value(record.get("id")),
                 },
             )
         )
@@ -293,8 +293,8 @@ def _extract_pokemon_name_from_query(query: str, known_names: Iterable[str]) -> 
 
 
 def _get_defender_types(record: dict, available_types: set[str]) -> List[str]:
-    type_1 = _normalize_value(record.get("Type 1")).lower()
-    type_2 = _normalize_value(record.get("Type 2")).lower()
+    type_1 = _normalize_value(record.get("type_1")).lower()
+    type_2 = _normalize_value(record.get("type_2")).lower()
 
     types = []
     if type_1 in available_types:
@@ -336,7 +336,7 @@ def _try_best_attacking_type_answer(
     max_multiplier = max(mult for _, mult in scored_attackers)
     best_attackers = [attacker.title() for attacker, mult in scored_attackers if mult == max_multiplier]
 
-    display_name = _normalize_value(record.get("Name"))
+    display_name = _normalize_value(record.get("name"))
     defender_text = "/".join(defender.title() for defender in defender_types)
     best_text = ", ".join(best_attackers)
     label = _effectiveness_label(max_multiplier)
@@ -383,7 +383,7 @@ def _try_best_defensive_type_answer(
         if worst == best_worst and avg == best_average
     ]
 
-    display_name = _normalize_value(attacker_record.get("Name"))
+    display_name = _normalize_value(attacker_record.get("name"))
     attacker_text = "/".join(t.title() for t in attacker_types)
     defenders_text = ", ".join(best_defenders)
 
@@ -431,12 +431,12 @@ def _try_type_enumeration_answer(
 
     matching_records = []
     for row in pokemon_records:
-        type_1 = _normalize_value(row.get("Type 1")).lower()
-        type_2 = _normalize_value(row.get("Type 2")).lower()
+        type_1 = _normalize_value(row.get("type_1")).lower()
+        type_2 = _normalize_value(row.get("type_2")).lower()
         if type_name == type_1 or type_name == type_2:
             matching_records.append(row)
 
-    names = [_normalize_value(row.get("Name")) for row in matching_records]
+    names = [_normalize_value(row.get("name")) for row in matching_records]
     count = len(names)
 
     if asks_count and not asks_list:
@@ -461,15 +461,15 @@ def _try_type_enumeration_answer(
 def _extract_numeric_stat_constraints(query: str) -> dict[str, int]:
     query_lower = query.lower()
     patterns = {
-        "HP": ["hp"],
-        "Attack": ["attack"],
-        "Defense": ["defense"],
-        "Sp. Atk": ["sp atk", "sp. atk", "special attack"],
-        "Sp. Def": ["sp def", "sp. def", "special defense"],
-        "Speed": ["speed"],
-        "Base Stat Total": ["base stat total", "bst"],
-        "Generation": ["generation", "gen"],
-        "Pokedex Number": ["pokedex number", "dex number"],
+        "hp": ["hp"],
+        "atk": ["attack", "atk"],
+        "def": ["defense", "def"],
+        "s_atk": ["sp atk", "sp. atk", "special attack", "s atk", "s_atk"],
+        "s_def": ["sp def", "sp. def", "special defense", "s def", "s_def"],
+        "speed": ["speed"],
+        "base_stat_total": ["base stat total", "bst", "base_stat_total"],
+        "generation": ["generation", "gen"],
+        "id": ["pokedex number", "dex number", "id"],
     }
 
     constraints: dict[str, int] = {}
@@ -502,8 +502,8 @@ def _try_structured_filter_answer(
     matches = []
     for row in pokemon_records:
         if type_name:
-            type_1 = _normalize_value(row.get("Type 1")).lower()
-            type_2 = _normalize_value(row.get("Type 2")).lower()
+            type_1 = _normalize_value(row.get("type_1")).lower()
+            type_2 = _normalize_value(row.get("type_2")).lower()
             if type_name not in {type_1, type_2}:
                 continue
 
@@ -529,7 +529,7 @@ def _try_structured_filter_answer(
     if count == 0:
         return "There are no Pokémon entries matching those constraints."
 
-    names = [_normalize_value(row.get("Name")) for row in matches]
+    names = [_normalize_value(row.get("name")) for row in matches]
     max_names = 40
     shown = names[:max_names]
     remaining = count - len(shown)
@@ -604,13 +604,25 @@ def _extractive_grounded_answer(query: str, context_docs: List[Document]) -> str
 
     query_lower = query.lower()
     query_terms = [t for t in re.findall(r"[A-Za-z0-9]+", query_lower) if len(t) > 2]
-    stat_names = ["hp", "attack", "defense", "sp. atk", "sp. def", "speed", "base stat total", "generation", "pokedex number"]
     exact_stat_constraints: List[str] = []
-    for stat_name in stat_names:
-        pattern = rf"{re.escape(stat_name)}\s*(?:=|is|of|:)?\s*(\d+)"
-        match = re.search(pattern, query_lower)
-        if match:
-            exact_stat_constraints.append(f"{stat_name}: {match.group(1)}")
+    stat_aliases = {
+        "hp": ["hp"],
+        "atk": ["attack", "atk"],
+        "def": ["defense", "def"],
+        "s_atk": ["sp atk", "sp. atk", "special attack", "s atk", "s_atk"],
+        "s_def": ["sp def", "sp. def", "special defense", "s def", "s_def"],
+        "speed": ["speed"],
+        "base_stat_total": ["base stat total", "bst", "base_stat_total"],
+        "generation": ["generation", "gen"],
+        "id": ["pokedex number", "dex number", "id"],
+    }
+    for canonical_key, aliases in stat_aliases.items():
+        for alias in aliases:
+            pattern = rf"\b{re.escape(alias)}\b\s*(?:=|is|of|:)?\s*(\d+)"
+            match = re.search(pattern, query_lower)
+            if match:
+                exact_stat_constraints.append(f"{canonical_key}: {match.group(1)}")
+                break
 
     scored: List[tuple[int, Document]] = []
     for doc in context_docs:
@@ -624,7 +636,7 @@ def _extractive_grounded_answer(query: str, context_docs: List[Document]) -> str
                 "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy",
             ]:
                 if re.search(rf"\b{poke_type}\b", query_lower):
-                    if f"type 1: {poke_type}" in text_lower or f"type 2: {poke_type}" in text_lower:
+                    if f"type_1: {poke_type}" in text_lower or f"type_2: {poke_type}" in text_lower:
                         score += 6
         scored.append((score, doc))
 

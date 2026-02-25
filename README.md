@@ -33,6 +33,12 @@ pip install -r requirements.txt
 python rag_pokemon.py
 ```
 
+Or use the helper script (always uses `.venv/bin/python`):
+
+```bash
+./run.sh
+```
+
 If dependencies are missing, the script prints a friendly `.venv` setup message.
 
 ## Optional OpenAI Support
